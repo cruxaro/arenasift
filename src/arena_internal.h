@@ -30,12 +30,14 @@ struct as_arena {
     size_t requested;
     size_t peak;
     uint64_t serial;
+    uint64_t dimension_stamp;
     uint16_t limit;
     uint16_t unused;
     uint16_t bins[AS_BINS];
 };
 
 unsigned as_bin_for(size_t length);
+int as_dimensions_valid(const as_arena *a);
 int as_valid_region(const as_arena *a, const region *r);
 as_issue_kind as_guard_issue(const as_arena *a, const region *r);
 

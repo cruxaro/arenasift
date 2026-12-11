@@ -30,16 +30,16 @@ and can be reused after free. Numeric fields are decimal.
 | `resize ID BYTES` | Preserve its prefix and alignment. Zero releases the ID |
 | `free ID` | Release a live ID |
 | `fill ID BYTE` | Fill the requested payload |
-| `assert-byte ID BYTE [PREFIX]` | Check a prefix or the whole payload |
+| `assert-byte ID BYTE [PREFIX]` | Check a prefix or whole payload initialized by earlier trace fills |
 | `check` | Validate metadata and live guards |
 | `inspect` | Show stats and span offsets |
 | `expect STATUS OPERATION ...` | Accept one expected `no-space`, `bad-pointer` or `bad-argument` |
 
 Replay exits 0 when every assertion and outcome matches, 1 on a mismatch or
-allocator diagnostic, 64 for invalid CLI input or trace framing, and 74 on
-output failure. Its line, byte-work and cumulative inspection budgets cap
-replay cost. Pass `-` for stdin. Inspection displays offsets instead of virtual
-addresses so repeated runs can be compared.
+allocator diagnostic, 2 when a replay work budget runs out, 64 for invalid CLI
+input or trace framing, and 74 on output failure. An expected allocator outcome
+cannot override a replay budget. Pass `-` for stdin. Inspection displays
+offsets instead of virtual addresses so repeated runs can be compared.
 
 ## Embed it
 

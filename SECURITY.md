@@ -19,8 +19,8 @@ allocations. Manual diagnostics validate the span model and guard regions,
 assuming the opaque arena object and underlying allocation pointers are valid.
 
 The replay CLI reads bounded trace input and prints offsets and aggregate
-statistics. Its `assert-byte` and `fill` operations are restricted to the
-recorded requested extent. The file interface requires a regular trace file
-and also accepts stdin.
+statistics. Its `fill` operation is restricted to the requested extent and
+`assert-byte` only checks the prefix the trace initialized. The file interface
+verifies the opened descriptor is a regular file and also accepts stdin.
 
 Report suspected security issues privately to the repository owner.

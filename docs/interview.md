@@ -15,6 +15,10 @@
 - What does a canary prove? A mismatch proves that guard bytes changed. It
   cannot identify which write changed them or catch writes that skip them,
   and address reuse limits stale-pointer diagnosis.
+- What did review catch? In-range changes to the arena dimensions could send
+  validation beyond the allocated tables. A redundant geometry stamp catches
+  that inconsistency first. Replay now tracks initialized bytes separately and
+  uses a distinct exit status for its work budget.
 - What changes at larger scale? Sparse address maps or tree indexes would
   reduce out-of-band cost. Per-thread caches or arenas would require a different
   synchronization and retention model. A comparison would require equivalent

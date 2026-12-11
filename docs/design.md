@@ -34,7 +34,8 @@ adjacent free span. A moving resize allocates the replacement before releasing
 the old span. Only successful public operations contribute to the recorded peak
 requested bytes. New bytes and newly allocated bytes have unspecified contents.
 
-Metadata validation checks exact coverage, no adjacent free spans, link
+Metadata validation checks a redundant geometry stamp before indexing either
+allocated table. It also checks exact coverage, no adjacent free spans, link
 symmetry, exactly one bin per free span, complete descriptor membership,
 bidirectional agreement with the exact-start offset map, and counter totals.
 Allocation scans bounded candidates. Neighbor-based merge uses constant work.

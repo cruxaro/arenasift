@@ -2,12 +2,14 @@
 
 #include "arenasift.h"
 
+#include <fcntl.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 #define MAX_HANDLES 1024u
 #define MAX_LINES 10000u
@@ -19,6 +21,7 @@
 typedef struct {
     void *address;
     size_t size;
+    size_t initialized;
 } handle;
 
 typedef struct {
@@ -28,6 +31,7 @@ typedef struct {
     size_t inspect_work;
     size_t memory_work;
     size_t printed_spans;
+    const char *limit_reason;
 } replay;
 
 static int read_number(const char *s, size_t *out) {
@@ -100,6 +104,7 @@ static as_result allocate(replay *r, size_t n, char **f) {
     as_result result = as_alloc(r->arena, size, alignment, &h->address);
     if (result == AS_OK) {
         h->size = size;
+        h->initialized = 0;
     }
     return result;
 }
@@ -117,7 +122,7 @@ static as_result alter(replay *r, size_t n, char **f, int is_resize) {
     if (is_resize) {
         size_t possible_copy = size < h->size ? size : h->size;
         if (possible_copy > MAX_MEMORY_WORK - r->memory_work) {
-            fputs("arenasift: trace byte-work budget reached\n", stderr);
+            r->limit_reason = "trace byte-work budget reached";
             return AS_NO_SPACE;
         }
         r->memory_work += possible_copy;
@@ -126,6 +131,9 @@ static as_result alter(replay *r, size_t n, char **f, int is_resize) {
                                  : as_free(r->arena, h->address);
     if (result == AS_OK) {
         h->size = size;
+        if (h->initialized > size) {
+            h->initialized = size;
+        }
         if (!is_resize) {
             h->address = NULL;
         }
@@ -147,12 +155,17 @@ static as_result payload(replay *r, size_t n, char **f, int fill) {
     if (n == 4 && (!read_number(f[3], &limit) || limit > h->size)) {
         return AS_BAD_ARGUMENT;
     }
+    if (!fill && limit > h->initialized) {
+        return AS_BAD_ARGUMENT;
+    }
     if (limit > MAX_MEMORY_WORK - r->memory_work) {
+        r->limit_reason = "trace byte-work budget reached";
         return AS_NO_SPACE;
     }
     r->memory_work += limit;
     if (fill) {
         memset(h->address, (int)byte, limit);
+        h->initialized = limit;
         return AS_OK;
     }
     const unsigned char *data = h->address;
@@ -180,6 +193,7 @@ static void print_stats(const as_stats *stats) {
 static as_result diagnose(replay *r, int inspect) {
     size_t cost = r->scan_cost * (inspect ? 2u : 1u);
     if (cost > MAX_INSPECT_WORK - r->inspect_work) {
+        r->limit_reason = "trace inspection-work budget reached";
         return AS_NO_SPACE;
     }
     r->inspect_work += cost;
@@ -199,6 +213,7 @@ static as_result diagnose(replay *r, int inspect) {
         return result;
     }
     if (count > MAX_PRINTED_SPANS - r->printed_spans) {
+        r->limit_reason = "trace span-output budget reached";
         return AS_NO_SPACE;
     }
     as_span *spans = calloc(count, sizeof *spans);
@@ -266,7 +281,7 @@ static int replay_file(FILE *file) {
     while ((read = read_line(file, line)) > 0) {
         if (++line_no > MAX_LINES) {
             fputs("arenasift: trace line budget reached\n", stderr);
-            outcome = 64;
+            outcome = 2;
             break;
         }
         char *fields[8];
@@ -291,6 +306,11 @@ static int replay_file(FILE *file) {
             break;
         }
         as_result status = trace_command(&r, count - start, fields + start);
+        if (r.limit_reason != NULL) {
+            fprintf(stderr, "arenasift: %s at line %zu\n", r.limit_reason, line_no);
+            outcome = 2;
+            break;
+        }
         printf("%zu %s %s\n", line_no, fields[start], as_result_name(status));
         if (strcmp(expect, as_result_name(status)) != 0) {
             fprintf(stderr, "arenasift: line %zu expected %s, received %s\n",
@@ -398,14 +418,21 @@ static int run(int argc, char **argv) {
         if (strcmp(argv[2], "-") == 0) {
             return replay_file(stdin);
         }
+        int fd = open(argv[2], O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+        if (fd < 0) {
+            perror("arenasift: open trace");
+            return 64;
+        }
         struct stat info;
-        if (stat(argv[2], &info) != 0 || !S_ISREG(info.st_mode)) {
+        if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode)) {
+            close(fd);
             fputs("arenasift: use a readable regular trace file or stdin\n", stderr);
             return 64;
         }
-        FILE *file = fopen(argv[2], "rb");
+        FILE *file = fdopen(fd, "rb");
         if (file == NULL) {
-            perror("arenasift: open trace");
+            perror("arenasift: open trace stream");
+            close(fd);
             return 64;
         }
         int result = replay_file(file);

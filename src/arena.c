@@ -28,6 +28,18 @@ static int valid_alignment(size_t alignment) {
            (alignment & (alignment - 1u)) == 0;
 }
 
+static uint64_t stamp(const as_arena *a) {
+    return (((uint64_t)a->capacity << 16u) | a->limit) ^
+           UINT64_C(0x7e13fc25aa2c6d84);
+}
+
+int as_dimensions_valid(const as_arena *a) {
+    return a->regions != NULL && a->starts != NULL && a->data != NULL &&
+           a->capacity >= AS_MIN_CAPACITY && a->capacity <= AS_MAX_CAPACITY &&
+           a->capacity % AS_QUANTUM == 0 && a->limit >= 1 &&
+           a->limit <= AS_MAX_RECORDS && a->dimension_stamp == stamp(a);
+}
+
 int as_valid_region(const as_arena *a, const region *r) {
     if (r->offset > a->capacity || r->offset % AS_QUANTUM ||
         r->length == 0 || r->length % AS_QUANTUM ||
@@ -165,6 +177,7 @@ as_result as_create(as_arena **out, size_t capacity, unsigned record_limit) {
     a->data = memory;
     a->capacity = capacity;
     a->limit = (uint16_t)record_limit;
+    a->dimension_stamp = stamp(a);
     a->regions[1] = (region){.length = capacity, .kind = AVAILABLE};
     put_bin(a, 1);
     if (record_limit > 1) {
@@ -244,6 +257,9 @@ as_result as_alloc(as_arena *a, size_t bytes, size_t alignment, void **out) {
     if (a == NULL || out == NULL || bytes == 0 || !valid_alignment(alignment)) {
         return AS_BAD_ARGUMENT;
     }
+    if (!as_dimensions_valid(a)) {
+        return AS_CORRUPT;
+    }
     uint16_t id;
     as_result result = reserve(a, bytes, alignment, &id);
     if (result == AS_OK) {
@@ -307,6 +323,9 @@ as_result as_free(as_arena *a, void *ptr) {
     if (a == NULL) {
         return AS_BAD_ARGUMENT;
     }
+    if (!as_dimensions_valid(a)) {
+        return AS_CORRUPT;
+    }
     if (ptr == NULL) {
         return AS_OK;
     }
@@ -347,6 +366,9 @@ static int extend(as_arena *a, uint16_t id, size_t end) {
 as_result as_resize(as_arena *a, void *ptr, size_t bytes, void **out) {
     if (a == NULL || out == NULL) {
         return AS_BAD_ARGUMENT;
+    }
+    if (!as_dimensions_valid(a)) {
+        return AS_CORRUPT;
     }
     if (ptr == NULL && bytes != 0) {
         return as_alloc(a, bytes, 0, out);

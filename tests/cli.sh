@@ -17,3 +17,30 @@ if printf 'arena 1024 8\nalloc 1 4\000\n' | "$binary" replay - >/dev/null 2>&1; 
     exit 1
 fi
 "$binary" bench 20 34 1 | grep -q 'sample=1 seed=34 ops=20'
+
+result="$("$binary" replay - <<'TRACE'
+arena 4096 32
+alloc 1 4
+expect bad-argument assert-byte 1 0
+fill 1 19
+resize 1 8
+assert-byte 1 19 4
+expect bad-argument assert-byte 1 19
+resize 1 2
+assert-byte 1 19
+TRACE
+)"
+printf '%s\n' "$result" | grep -q 'assert-byte bad-argument'
+
+budget_trace() {
+    printf '%s\n' 'arena 262144 1' 'alloc 1 262112'
+    repeat=0
+    while [ "$repeat" -lt 256 ]; do
+        printf '%s\n' 'resize 1 262112'
+        repeat=$((repeat + 1))
+    done
+    printf '%s\n' 'expect no-space resize 1 262112'
+}
+budget_code=0
+budget_trace | "$binary" replay - >/dev/null 2>&1 || budget_code=$?
+test "$budget_code" -eq 2

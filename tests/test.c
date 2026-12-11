@@ -122,6 +122,14 @@ static void test_guards_and_validation(void) {
     assert(as_check(a, &issue) == AS_CORRUPT && issue.kind == AS_ISSUE_BINS);
     a->regions[1].link_next = 0;
     assert(as_check(a, NULL) == AS_OK);
+    ++a->limit;
+    assert(as_check(a, &issue) == AS_CORRUPT && issue.kind == AS_ISSUE_COUNTERS);
+    assert(as_alloc(a, 1, 0, &p) == AS_CORRUPT);
+    --a->limit;
+    a->capacity += AS_QUANTUM;
+    assert(as_snapshot(a, NULL, view, count, &count) == AS_CORRUPT);
+    a->capacity -= AS_QUANTUM;
+    assert(as_check(a, NULL) == AS_OK);
     as_destroy(a);
 }
 

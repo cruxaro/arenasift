@@ -11,9 +11,7 @@ static as_result structure(const as_arena *a, as_stats *out, as_issue *issue) {
     if (a == NULL) {
         return AS_BAD_ARGUMENT;
     }
-    if (a->regions == NULL || a->starts == NULL || a->data == NULL ||
-        a->capacity < AS_MIN_CAPACITY || a->capacity > AS_MAX_CAPACITY ||
-        a->capacity % AS_QUANTUM || a->limit == 0 || a->limit > AS_MAX_RECORDS) {
+    if (!as_dimensions_valid(a)) {
         return damage(issue, AS_ISSUE_COUNTERS, NULL);
     }
     unsigned char seen[AS_MAX_RECORDS + 1] = {0};
