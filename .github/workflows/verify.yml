@@ -1,0 +1,32 @@
+name: Verify
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    if: github.event.repository.private == false
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: make -j1 test
+      - run: make -j1 sanitize
+      - if: runner.os == 'Linux'
+        run: make -j1 fuzz
+      - run: |
+          make -j1 install PREFIX="${RUNNER_TEMP}/arenasift-install"
+          "${RUNNER_TEMP}/arenasift-install/bin/arenasift" replay examples/workload.trace
+          printf '%s\n' '#include <arenasift.h>' 'int main(void) { as_arena *a; if (as_create(&a, 1024, 8) != AS_OK) return 1; as_destroy(a); return 0; }' > "${RUNNER_TEMP}/example.c"
+          clang -std=c17 -I"${RUNNER_TEMP}/arenasift-install/include" "${RUNNER_TEMP}/example.c" "${RUNNER_TEMP}/arenasift-install/lib/libarenasift.a" -o "${RUNNER_TEMP}/example"
+          "${RUNNER_TEMP}/example"
