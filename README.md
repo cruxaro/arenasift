@@ -8,6 +8,11 @@ sequence of allocation sizes and lifetimes changes the available spans.
 
 Use Clang, Make and a POSIX C library on Linux or macOS.
 
+Download the [v0.1.0 source archive and SHA-256 manifest](https://github.com/cruxaro/arenasift/releases/tag/v0.1.0)
+with access to the private repository. Verify the archive with
+`shasum -a 256 -c SHA256SUMS` before extracting it. Run the commands below
+from the extracted directory or a source checkout.
+
 ```sh
 make -j1
 build/arenasift replay examples/workload.trace
